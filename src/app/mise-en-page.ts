@@ -34,6 +34,7 @@ import {
   commandesSommet,
   panneauSelection,
   panneauCollage,
+  panneauDecalageBord,
   panneauCoupe,
   panneauFusion,
   panneauSimplification,
@@ -112,6 +113,7 @@ function texteAppliquer(): string {
     return n > 1 ? `Créer ${n} lignes` : 'Créer la ligne';
   }
   if (ui.mode === 'simplifier') return 'Simplifier';
+  if (ui.mode === 'courbe' && ui.bord) return `Décaler${d}`;
   if (ui.mode === 'coller') return 'Coller';
   if (ui.mode === 'couper') return ui.actionCoupe === 'fusionner' ? 'Fusionner' : 'Couper';
   return 'Appliquer';
@@ -533,8 +535,10 @@ export function afficher(): void {
 
   const modeBouton = (m: typeof ui.mode, texte: string) => {
     // « Limite » regroupe Décaler et Coller au voisin : on y revient sur la dernière action choisie.
-    const limite = m === 'limite' || m === 'coller';
-    const actif = limite ? ui.mode === 'limite' || ui.mode === 'coller' : ui.mode === m;
+    const limite = m === 'limite' || m === 'coller' || m === 'courbe';
+    const actif = limite
+      ? ui.mode === 'limite' || ui.mode === 'coller' || ui.mode === 'courbe'
+      : ui.mode === m;
     return el(
       'button',
       {
@@ -553,6 +557,7 @@ export function afficher(): void {
   // Raccourcis de distance : seulement quand une distance sert.
   const distanceUtile =
     (ui.mode === 'limite' && ui.selLimite !== null) ||
+    (ui.mode === 'courbe' && ui.bord !== null) ||
     // Mode Point, croix dans le volet : les raccourcis sont à côté de la croix.
     (ui.mode === 'sommet' && ui.selSommet !== null && !croixDansLeVolet()) ||
     ui.mode === 'guidage' ||
@@ -573,7 +578,8 @@ export function afficher(): void {
           modeBouton('simplifier', 'Simplifier'),
           modeBouton('couper', 'Parcelle'),
         ),
-        (ui.mode === 'limite' || ui.mode === 'coller') && choixActionLimite(),
+        (ui.mode === 'limite' || ui.mode === 'coller' || ui.mode === 'courbe') &&
+          choixActionLimite(),
         ui.mode === 'couper' && choixActionCoupe(),
         ui.mode === 'couper'
           ? ui.actionCoupe === 'fusionner'
@@ -589,7 +595,9 @@ export function afficher(): void {
               ? panneauGuidage(s)
               : ui.mode === 'coller'
                 ? panneauCollage(s)
-                : panneauSelection(s),
+                : ui.mode === 'courbe'
+                  ? panneauDecalageBord(s)
+                  : panneauSelection(s),
         // Recoller sur l'ancien TASKDATA se fait point par point : le remplacement est à côté.
         ui.mode === 'sommet' && panneauRemplacement(s),
         distanceUtile && raccourcis(),
@@ -623,6 +631,7 @@ export function afficher(): void {
         (ui.mode === 'sommet' && !ui.selSommet) ||
         (ui.mode === 'simplifier' && ui.parcelleCourante === null) ||
         (ui.mode === 'coller' && !ui.bord) ||
+        (ui.mode === 'courbe' && !ui.bord) ||
         (ui.mode === 'couper' &&
           (ui.actionCoupe === 'nouvelle' ||
             ui.actionCoupe === 'exclue' ||
@@ -648,6 +657,7 @@ export function afficher(): void {
         ui.sensGlisse !== null) ||
       (ui.mode === 'guidage' && apercuGuidages(s).length > 0) ||
       (ui.mode === 'coller' && 'etat' in (apercuCollage(s) ?? {})) ||
+      (ui.mode === 'courbe' && ui.bord !== null && ui.sensLimite !== null) ||
       (ui.mode === 'couper' && 'coupe' in (apercuCoupeCourante(s) ?? {})) ||
       (ui.mode === 'couper' && 'contour' in (apercuFusionCourante(s) ?? {})) ||
       (ui.mode === 'simplifier' &&

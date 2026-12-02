@@ -22,6 +22,7 @@ import { blocsDeParcelle } from '../isoxml/ecriture';
 import { planLocal } from '../geometrie/plan';
 import { ecartMaximal } from '../geometrie/simplification';
 import { el } from '../ui/dom';
+import { decalerBord } from '../edition/decalage-bord';
 import { alignements, niveauAlignement } from '../edition/alignement';
 import { apercuCoupe, couperParcelle, type Coupe } from '../edition/coupe';
 import { apercuFusion, fusionnerParcelles } from '../edition/fusion';
@@ -185,6 +186,19 @@ export function appliquer(): void {
       const apres = r.bilan.reduce((n, b) => n + b.apres, 0);
       quoi = `${s.td.parcelles[ui.parcelleCourante]!.nom}${ui.porteeSimplif === 'bord' ? ' (un bord)' : ''} simplifiée (tolérance ${enCm(ui.tolerance)}) : ${avant} → ${apres} points`;
       nouveau = r.etat;
+    } else if (ui.mode === 'courbe' && ui.bord && ui.sensLimite) {
+      const ecart = Math.abs(d);
+      const x = nomParcelle(s, ui.bord.anneau);
+      quoi = `Bord de ${x} (${sommetsDuBord(s.etat, ui.bord).length} points) décalé de ${enMetres(ecart)} m ${ui.sensLimite === 'exterieur' ? `vers l'extérieur (${x} s'agrandit)` : `vers l'intérieur (${x} rétrécit)`}`;
+      nouveau = decalerBord(s.etat, ui.bord, ui.sensLimite === 'exterieur' ? ecart : -ecart);
+      const bord = ui.bord;
+      const sens = ui.sensLimite;
+      modifier(() => nouveau, quoi, true);
+      // On garde le bord et le sens pour décaler encore (les indices ne changent pas).
+      ui.bord = bord;
+      ui.sensLimite = sens;
+      afficher();
+      return;
     } else if (ui.mode === 'coller' && ui.bord && ui.modele !== null) {
       const r = apercuCollage(s);
       if (!r || 'erreur' in r) throw new ErreurEdition(r?.erreur ?? 'Rien à coller.');
@@ -411,6 +425,7 @@ export function choixActionLimite(): HTMLElement {
     ...(
       [
         ['limite', 'Décaler'],
+        ['courbe', 'Décaler un bord'],
         ['coller', 'Coller au voisin'],
       ] as const
     ).map(([v, t]) =>
@@ -425,7 +440,7 @@ export function choixActionLimite(): HTMLElement {
             arreterOutilsCarte();
             ui.mode = v;
             ui.actionLimite = v;
-            if (v === 'coller' && limite && ui.session) {
+            if (v !== 'limite' && limite && ui.session) {
               const n = ui.session.etat.anneaux[limite.anneau]!.sommets.length;
               ui.bordDebut = { anneau: limite.anneau, sommet: limite.debut };
               ui.bord = {
@@ -434,7 +449,7 @@ export function choixActionLimite(): HTMLElement {
                 fin: (limite.debut + 1) % n,
                 aRebours: false,
               };
-              ui.modele = modeleLePlusProche(ui.session.etat, ui.bord);
+              if (v === 'coller') ui.modele = modeleLePlusProche(ui.session.etat, ui.bord);
             }
             afficher();
           },
@@ -1006,5 +1021,88 @@ function indicateurAlignement(s: Session, ref: RefSommet): HTMLElement | null {
         `${x.apres ? 'Point suivant' : 'Point précédent'} : ${niveau === 'aligne' ? 'aligné' : 'décalé'} (${cm} cm)`,
       );
     }),
+  );
+}
+
+/** Aperçu du décalage de tout le bord choisi (rien n'est encore modifié), ou l'erreur. */
+export function apercuDecalageBord(s: Session): { etat: Etat } | { erreur: string } | null {
+  if (ui.mode !== 'courbe' || !ui.bord || !ui.sensLimite || metres() === 0) return null;
+  const d = Math.abs(metres());
+  try {
+    return { etat: decalerBord(s.etat, ui.bord, ui.sensLimite === 'exterieur' ? d : -d) };
+  } catch (e) {
+    return { erreur: (e as Error).message };
+  }
+}
+
+/** Mode Limite, « Décaler un bord » : tout un bord (courbe) d'une distance, vers l'extérieur ou l'intérieur. */
+export function panneauDecalageBord(s: Session): HTMLElement {
+  if (!ui.bord) {
+    return el(
+      'div',
+      { class: 'info' },
+      el(
+        'div',
+        { class: 'sens' },
+        ui.bordDebut ? 'Touche le dernier point du bord.' : 'Touche le premier point du bord.',
+      ),
+    );
+  }
+  const bord = ui.bord;
+  const x = nomParcelle(s, bord.anneau);
+  const carte = (sens: 'exterieur' | 'interieur', titre: string, effet: string) =>
+    el(
+      'button',
+      {
+        class: `carte-sens${ui.sensLimite === sens ? ' choisie' : ''}`,
+        onclick: () => {
+          ui.sensLimite = sens;
+          afficher();
+        },
+      },
+      el('span', { class: 'carte-sens-titre' }, titre),
+      el('span', { class: 'carte-sens-effet' }, effet),
+    );
+  const a = apercuDecalageBord(s);
+  const p = s.etat.anneaux[bord.anneau]!.parcelle;
+  const surface =
+    a && 'etat' in a
+      ? Math.round(
+          (nouvelleSurface(s.td, a.etat, p) ?? 0) - (nouvelleSurface(s.td, s.etat, p) ?? 0),
+        )
+      : null;
+  return el(
+    'div',
+    { class: 'selection-limite' },
+    el(
+      'div',
+      { class: 'entete-selection' },
+      el('strong', {}, `Bord de ${x}`),
+      el(
+        'span',
+        { class: 'doux' },
+        `${sommetsDuBord(s.etat, bord).length} points · `,
+        el(
+          'button',
+          {
+            class: 'petit',
+            onclick: () => {
+              if (ui.bord) ui.bord = { ...ui.bord, aRebours: !ui.bord.aRebours };
+              afficher();
+            },
+          },
+          'Autre côté',
+        ),
+      ),
+    ),
+    el(
+      'div',
+      { class: 'cartes-sens' },
+      carte('exterieur', 'Vers l’extérieur', `${x} s’agrandit`),
+      carte('interieur', 'Vers l’intérieur', `${x} rétrécit`),
+    ),
+    a && 'erreur' in a && el('div', { class: 'erreur' }, a.erreur),
+    surface !== null &&
+      el('div', { class: 'doux' }, `Surface ${surface >= 0 ? '+' : ''}${surface} m²`),
   );
 }

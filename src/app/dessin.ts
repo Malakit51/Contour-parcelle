@@ -19,6 +19,7 @@ import { apercuGuidages, coinsGuidage, optimisationCourante } from './guidage';
 import { afficher } from './mise-en-page';
 import {
   apercuCollage,
+  apercuDecalageBord,
   COULEUR_ALIGNEMENT,
   apercuCoupeCourante,
   apercuFusionCourante,
@@ -42,7 +43,8 @@ export function dessin(s: Session): Dessin {
   const apercu = enEdition
     ? (apercuSimplification(s) ??
       (collage && 'etat' in collage ? collage : null) ??
-      (reprise && 'etat' in reprise ? reprise : null))
+      (reprise && 'etat' in reprise ? reprise : null) ??
+      ((d) => (d && 'etat' in d ? d : null))(apercuDecalageBord(s)))
     : null;
   const affiches = apercu ? apercu.etat.anneaux.map((a) => a.sommets.map(latLon)) : anneaux;
   const d: Dessin = {

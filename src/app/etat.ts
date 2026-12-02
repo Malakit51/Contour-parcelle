@@ -63,9 +63,9 @@ export interface EtatInterface {
   suiviNonEnregistre: boolean;
   /** Couleur des parcelles sur la carte : selon l'état du contour, ou pour distinguer les voisines. */
   couleursParEtat: boolean;
-  mode: 'limite' | 'sommet' | 'simplifier' | 'guidage' | 'coller' | 'couper';
+  mode: 'limite' | 'sommet' | 'simplifier' | 'guidage' | 'coller' | 'courbe' | 'couper';
   /** Mode de l'onglet Modifier, repris en revenant de l'onglet Guidage. */
-  modeModifier: 'limite' | 'sommet' | 'simplifier' | 'coller' | 'couper';
+  modeModifier: 'limite' | 'sommet' | 'simplifier' | 'coller' | 'courbe' | 'couper';
   /** Mode Couper : côté touché (segment du contour extérieur de la parcelle). */
   coupe: { parcelle: number; segment: number } | null;
   /** La case du bas donne la distance au côté (m) ou la surface côté bord (ha). */
@@ -78,7 +78,7 @@ export interface EtatInterface {
   fusion: number | null;
   /** Mode Bord : dernière action choisie (Simplifier ou Coller), reprise au retour dans le mode. */
   /** Mode Limite : décaler la limite touchée, ou coller un bord sur la voisine. */
-  actionLimite: 'limite' | 'coller';
+  actionLimite: 'limite' | 'coller' | 'courbe';
   /** Mode Coller : anneau de la parcelle voisine qui sert de modèle. */
   modele: number | null;
   /** Ligne de guidage en préparation : droite AB ou courbe (toujours vers l'intérieur). */
@@ -328,5 +328,6 @@ export const ongletDuMode = (): Onglet => (ui.mode === 'guidage' ? 'guidage' : '
 /** Choix d'un bord, du premier au dernier sommet (simplification d'un bord, ligne de guidage, collage). */
 export const choixDeBord = () =>
   ui.mode === 'coller' ||
+  ui.mode === 'courbe' ||
   (ui.mode === 'simplifier' && ui.porteeSimplif === 'bord') ||
   (ui.mode === 'guidage' && ui.porteeGuidage === 'bord');
